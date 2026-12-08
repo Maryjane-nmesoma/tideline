@@ -7,6 +7,9 @@ All notable changes to Tideline are recorded here. The format follows
 
 ### Added
 
+- A **Recent CCTP transfers** feed on `/transfers/cctp`: every Circle CCTP transfer into or out of Stellar from the
+  last 24 hours, newest first, with totals per direction. Transfers into Stellar show the time of the mint, since
+  their burn time is not known.
 - `GET /api/cctp/feed`: every CCTP transfer into or out of Stellar in the last 1 to 168 hours, newest first, read from
   the Stellar MessageTransmitter's events. Filters by direction and by the other chain, pages with `nextToken`, and
   reports the window's totals and whether the scan reached the newest ledger. Mints into Stellar are built from their

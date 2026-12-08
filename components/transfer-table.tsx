@@ -11,6 +11,9 @@ import { shortAddress } from "@/lib/stellar";
 import { cn } from "@/lib/utils";
 import type { Transfer } from "@/lib/types";
 
+/** Transfers into Stellar found by their mint carry no burn time; the mint follows the burn within minutes. */
+const MINT_TIME_ONLY = "Time of the mint. The burn time is not known for this transfer.";
+
 function Route({ t }: { t: Transfer }) {
   const stellar = (key: string) => key === "stellar";
   return (
@@ -63,7 +66,9 @@ export function TransferTable({ transfers }: { transfers: Transfer[] }) {
                 <TableCell className="text-right tabular-nums">
                   {formatAmount(t.wireAmount, t.asset)}
                 </TableCell>
-                <TableCell className="text-muted-foreground">{formatAgo(t.createdAt)}</TableCell>
+                <TableCell className="text-muted-foreground" title={t.createdAt ? undefined : MINT_TIME_ONLY}>
+                  {formatAgo(t.createdAt ?? t.updatedAt)}
+                </TableCell>
                 <TableCell className="font-mono text-xs text-muted-foreground">
                   {t.srcTxHash ? shortAddress(t.srcTxHash, 8, 6) : "n/a"}
                 </TableCell>
@@ -86,7 +91,9 @@ export function TransferTable({ transfers }: { transfers: Transfer[] }) {
           >
             <div className="mb-2 flex items-center justify-between gap-2">
               <StatusBadge status={t.status} />
-              <span className="text-xs text-muted-foreground">{formatAgo(t.createdAt)}</span>
+              <span className="text-xs text-muted-foreground" title={t.createdAt ? undefined : MINT_TIME_ONLY}>
+                {formatAgo(t.createdAt ?? t.updatedAt)}
+              </span>
             </div>
             <div className="text-sm">
               <Route t={t} />

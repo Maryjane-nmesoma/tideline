@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TransferTable } from "@/components/transfer-table";
 import { EmptyState, ErrorState, PageShell, Panel } from "@/components/states";
 import { CctpCharts } from "@/components/cctp-charts";
+import { CctpFeed } from "@/components/cctp-feed";
 import { useCctpFees, useSearch, type FeeQuote } from "@/hooks/use-api";
 
 const fee = (q: FeeQuote[] | null, threshold: number) => {
@@ -26,11 +27,12 @@ export default function CctpPage() {
   return (
     <PageShell>
       <CctpCharts />
+      <CctpFeed />
       <Panel title="Find a CCTP transfer" id="cctp-search">
         <p className="mb-4 max-w-2xl text-sm text-muted-foreground">
-          Circle does not publish a list of recent transfers. Paste the burn transaction hash from the source chain
-          (EVM, Solana, Sui or Stellar) to see its attestation status. The mint transaction on the destination will
-          not match.
+          The feed above covers about the last 7 days, the history Stellar RPC keeps. For anything older, paste the
+          burn transaction hash from the source chain (EVM, Solana, Sui or Stellar). The mint transaction on the
+          destination will not match.
         </p>
         <form
           role="search"

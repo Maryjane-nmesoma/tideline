@@ -13,6 +13,7 @@ import type {
 } from "@/lib/types";
 import type { SearchResult } from "@/lib/search";
 import { hydratePage, hydrateTransfer } from "@/lib/hydrate";
+import type { CctpFeedPage } from "@/lib/adapters/cctp-feed";
 
 export class ApiError extends Error {
   status: number;
@@ -44,6 +45,25 @@ export function useTransferFeed(direction: Direction = "all", limit = 25) {
     getNextPageParam: (last) => last.nextToken ?? undefined,
     staleTime: 20_000,
     refetchInterval: 30_000,
+  });
+}
+
+export type CctpFeedFilters = { hours: number; direction: Direction; chain: number | null };
+
+export function useCctpFeed({ hours, direction, chain }: CctpFeedFilters, limit = 25) {
+  return useInfiniteQuery({
+    queryKey: ["cctp-feed", hours, direction, chain, limit],
+    queryFn: async ({ pageParam }) => {
+      const qs = new URLSearchParams({ hours: String(hours), direction, limit: String(limit) });
+      if (chain !== null) qs.set("chain", String(chain));
+      if (pageParam) qs.set("nextToken", pageParam);
+      const page = await getJson<CctpFeedPage>(`/api/cctp/feed?${qs}`);
+      return { ...page, transfers: (page.transfers ?? []).map(hydrateTransfer) };
+    },
+    initialPageParam: "" as string,
+    getNextPageParam: (last) => last.nextToken ?? undefined,
+    staleTime: 20_000,
+    refetchInterval: 60_000,
   });
 }
 

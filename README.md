@@ -29,7 +29,7 @@ source is down, the page says so instead of inventing numbers.
 | Overview | `/` | 24h and 7d transfer counts, median delivery time, stalled count, Stellar stablecoin supply, a 30 day chart, source health, live feed |
 | All transfers | `/transfers` | Headline stats, daily transfers chart (7D or 30D), share by chain, then every LayerZero transfer touching Stellar with universal search and filters |
 | LayerZero | `/transfers/layerzero` | The above plus delivery time distribution, volume by route and a route latency heatmap |
-| Circle CCTP | `/transfers/cctp` | USDC supply on Stellar over time, USDC supply by chain, fee chart, a burn transaction search, and fee quotes in both directions |
+| Circle CCTP | `/transfers/cctp` | USDC supply on Stellar over time, USDC supply by chain, fee chart, a feed of every CCTP transfer into or out of Stellar, a burn transaction search, and fee quotes in both directions |
 | Transfer details | `/transfers/[id]` | Pipeline, diagnostic autopsy, verifier quorum, decimal check, and raw protocol details |
 | Corridors | `/corridors` | The financial institutions on Stellar: holders ranking and share, fiat currencies covered, asset types, full table |
 | Institution | `/corridors/[slug]` | Per-asset supply, holders and daily payments history, share of holders by asset, Soroban contracts, and live on and off ramps (SEP-6, 24, 31) |
@@ -146,8 +146,12 @@ public/logo.svg
 
 ## Known limits
 
-- **CCTP has no public feed.** Circle publishes no list of transfers, so CCTP transfers appear only when you search
-  a burn transaction. The LayerZero feed is the only browsable one. Planned: [M1](MILESTONE.md#m1-browsable-cctp-feed).
+- **The CCTP feed reaches back about 7 days.** Circle publishes no list of transfers, so the feed reads them from the
+  Stellar MessageTransmitter's events, and public Stellar RPC keeps about 7 days. Older transfers are found by
+  searching the burn transaction. CCTP is not yet part of the "All transfers" page or the overview counts. Planned:
+  [M1](MILESTONE.md#m1-browsable-cctp-feed).
+- **Transfers into Stellar in the feed have no source transaction hash.** Circle does not return it when a transfer
+  is looked up by nonce, so the feed shows the Stellar mint instead.
 - **Stellar mint checks reach back about 7 days.** Public Stellar RPC keeps about 7 days of events. An older inbound
   transfer whose mint is not in that window shows as unconfirmed rather than pending.
 - **Mint checks do not cover Sui, Aptos, Starknet or Noble.** Transfers to those chains stop at Attested. Planned:
