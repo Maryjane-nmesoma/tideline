@@ -68,7 +68,7 @@ type ScanOpts = { maxPages: number; deadline: number; now?: () => number };
 
 /**
  * Follow getEvents pages from startLedger. `visit` sees each page's events and may return one to stop early.
- * Ends when it stops early, reaches the newest ledger, or runs out of pages or time.
+ * Ends when it stops early, reaches the newest ledger, runs out of pages or time, or a later page fails.
  */
 async function walkEvents(
   startLedger: number,
@@ -80,7 +80,14 @@ async function walkEvents(
   let query: PageQuery = { startLedger };
   let reached = startLedger - 1;
   for (let page = 0; page < opts.maxPages && now() < opts.deadline; page++) {
-    const res = await fetchPage(query);
+    let res: EventsPage;
+    try {
+      res = await fetchPage(query);
+    } catch (e) {
+      // Nothing read yet: let the caller report the outage. Otherwise keep what was read and say where it stopped.
+      if (page === 0) throw e;
+      return { kind: "stopped", reachedLedger: reached };
+    }
     const hit = visit(res.events);
     if (hit) return { kind: "found", event: hit };
     for (const ev of res.events) reached = Math.max(reached, ev.ledger);

@@ -133,4 +133,21 @@ describe("collectEvents", () => {
     expect(res).toMatchObject({ kind: "stopped", reachedLedger: 1199 });
     expect(res.events.map((e) => e.ledger)).toEqual([1005, 1150]);
   });
+
+  it("keeps what it read when a later page fails, and throws when the first one does", async () => {
+    const rpc = fakeRpc([at(1005), at(1150)], 5000, 100);
+    let calls = 0;
+    const flaky = async (q: Parameters<typeof rpc.fetchPage>[0]) => {
+      if (++calls === 3) throw new Error("timeout");
+      return rpc.fetchPage(q);
+    };
+    const res = await collectEvents(1000, flaky, opts);
+    expect(res).toMatchObject({ kind: "stopped", reachedLedger: 1199 });
+    expect(res.events.map((e) => e.ledger)).toEqual([1005, 1150]);
+
+    const down = async (): Promise<EventsPage> => {
+      throw new Error("down");
+    };
+    await expect(collectEvents(1000, down, opts)).rejects.toThrow("down");
+  });
 });

@@ -1,6 +1,7 @@
 import { fetchRetry } from "@/lib/fetch";
 import { CCTP_DOMAINS, ENDPOINTS, STELLAR_CCTP_DOMAIN, chainByDomain, type CctpDomain } from "@/lib/config";
 import { checkMint, fetchSourceFacts, type MintCheck, type SourceFacts } from "@/lib/adapters/destination";
+import { forwarderRecipient } from "@/lib/cctp-events";
 import type {
   ChainRef,
   Diagnostic,
@@ -199,7 +200,12 @@ export function normalizeIrisMessage(
     src: ref(src),
     dst: ref(dst),
     sender,
-    receiver: body.mintRecipient ?? dm.recipient ?? "",
+    // Iris leaves mintRecipient empty for Stellar. Mints through the CctpForwarder name the final recipient in hook data.
+    receiver:
+      (dst === STELLAR_CCTP_DOMAIN ? forwarderRecipient(body.hookData ?? null) : null) ??
+      body.mintRecipient ??
+      dm.recipient ??
+      "",
     srcTxHash: txHash,
     dstTxHash: mint?.state === "minted" ? (mint.txHash ?? null) : null,
     createdAt: burnTs ?? null,
@@ -247,6 +253,68 @@ async function irisMessages(domain: number, txHash: string): Promise<Transfer[]>
 }
 
 export type CctpLookup = { transfers: Transfer[]; probed: number; failed: number };
+
+/* ---------- Transfers into Stellar, known by nonce ----------
+
+   A mint on Stellar names its burn by source domain and nonce, and Iris can look a message up by those. Iris does not
+   return the source transaction hash, so these transfers carry an id built from the nonce instead. */
+
+export function cctpNonceId(srcDomain: number, nonce: string) {
+  return `cctpn:${srcDomain}:${nonce.toLowerCase()}`;
+}
+
+export function parseCctpNonceId(id: string) {
+  const m = /^cctpn:(\d+):(0x[0-9a-fA-F]{64})$/.exec(id);
+  return m ? { srcDomain: Number(m[1]), nonce: m[2].toLowerCase() } : null;
+}
+
+const NO_SOURCE_TX: MetaRow = {
+  label: "Source transaction",
+  value: "Circle does not return it for a lookup by nonce. Search the burn on the source chain to see it.",
+};
+
+/** A CCTP transfer into Stellar whose mint is known, without its source transaction. */
+export function normalizeStellarMint(msg: IrisMessage, srcDomain: number, mint: MintCheck, burnTs?: number): Transfer {
+  const nonce = msg.eventNonce ?? msg.decodedMessage?.nonce ?? "";
+  const t = normalizeIrisMessage(msg, srcDomain, "", 0, { facts: { rows: [], timestamp: burnTs }, mint });
+  return { ...t, id: cctpNonceId(srcDomain, nonce), srcTxHash: "", meta: [NO_SOURCE_TX, ...t.meta] };
+}
+
+export async function fetchCctpByNonce(id: string): Promise<Transfer | null> {
+  const p = parseCctpNonceId(id);
+  if (!p) return null;
+  const url = `${ENDPOINTS.iris}/messages/${p.srcDomain}?nonce=${p.nonce}`;
+  const res = await fetchRetry(url, { next: { revalidate: 30 }, headers: { accept: "application/json" } });
+  if (res.status === 404 || res.status === 400) return null;
+  if (!res.ok) throw new Error(`Circle Iris responded ${res.status}`);
+  const msg = ((await res.json()) as { messages?: IrisMessage[] }).messages?.[0];
+  if (!msg) return null;
+  const dm = msg.decodedMessage ?? {};
+  if (Number(dm.destinationDomain) !== STELLAR_CCTP_DOMAIN) return null;
+
+  let mint: MintCheck;
+  if (msg.destinationMintTxHash) {
+    const hash = msg.destinationMintTxHash.replace(/^0x/, "");
+    const facts = await fetchSourceFacts(STELLAR_CCTP_DOMAIN, hash);
+    mint = {
+      state: "minted",
+      txHash: hash,
+      timestamp: facts.timestamp,
+      note: "Circle reports the mint transaction on Stellar.",
+    };
+  } else if (msg.status === "complete") {
+    mint = await checkMint({
+      srcDomain: p.srcDomain,
+      dstDomain: STELLAR_CCTP_DOMAIN,
+      eventNonce: p.nonce,
+      version: Number(msg.cctpVersion ?? 2),
+      messageBody: dm.messageBody ?? null,
+    });
+  } else {
+    mint = { state: "unknown", note: "Not attested yet." };
+  }
+  return normalizeStellarMint(msg, p.srcDomain, mint);
+}
 
 /**
  * A hash does not say which chain it came from, so probe every CCTP source domain that uses that hash format.

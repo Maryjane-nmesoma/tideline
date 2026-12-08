@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchCctpById, parseCctpId } from "@/lib/adapters/circle";
+import { fetchCctpById, fetchCctpByNonce, parseCctpId, parseCctpNonceId } from "@/lib/adapters/circle";
 import { fetchLzByGuid } from "@/lib/adapters/layerzero";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -8,9 +8,11 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     const transfer = parseCctpId(id)
       ? await fetchCctpById(id)
-      : /^0x[0-9a-fA-F]{64}$/.test(id)
-        ? await fetchLzByGuid(id)
-        : null;
+      : parseCctpNonceId(id)
+        ? await fetchCctpByNonce(id)
+        : /^0x[0-9a-fA-F]{64}$/.test(id)
+          ? await fetchLzByGuid(id)
+          : null;
     if (!transfer) return NextResponse.json({ error: "Transfer not found" }, { status: 404 });
     return NextResponse.json(transfer);
   } catch (e) {

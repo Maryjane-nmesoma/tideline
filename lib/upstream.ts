@@ -91,6 +91,8 @@ export interface IrisMessage {
   attestation?: string;
   message?: string;
   delayReason?: string;
+  /** The mint on the destination, when Circle has seen it. The source transaction hash is not returned. */
+  destinationMintTxHash?: string;
   decodedMessage?: IrisDecodedMessage;
 }
 

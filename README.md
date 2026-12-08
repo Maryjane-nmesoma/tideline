@@ -132,7 +132,8 @@ app/
 components/            feature components; ui/ holds the shadcn primitives, sidebar and navbar
 hooks/use-api.ts       every client data hook
 lib/
-  adapters/            layerzero, circle, destination (mint checks), sep, stellar-expert, defillama
+  adapters/            layerzero, circle, cctp-feed, destination (mint checks), sep, stellar-expert, defillama
+  cctp-events.ts  cctp-scan.ts   decode and scan the Stellar CCTP MessageTransmitter's events
   config.ts            chain ids, CCTP domains, endpoints
   dust.ts  keccak.ts  solana.ts  stellar.ts  stellar-time.ts   pure helpers with no network access
   search.ts            query classification and routing

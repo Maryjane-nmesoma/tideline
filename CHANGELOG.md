@@ -7,6 +7,12 @@ All notable changes to Tideline are recorded here. The format follows
 
 ### Added
 
+- `GET /api/cctp/feed`: every CCTP transfer into or out of Stellar in the last 1 to 168 hours, newest first, read from
+  the Stellar MessageTransmitter's events. Filters by direction and by the other chain, pages with `nextToken`, and
+  reports the window's totals and whether the scan reached the newest ledger. Mints into Stellar are built from their
+  own event; burns out of Stellar are looked up through Circle only for the rows on the page, and cached.
+- Transfers into Stellar can be opened by source domain and nonce (`cctpn:<domain>:<nonce>`), since Circle does not
+  return their source transaction hash.
 - Unit tests (Vitest) for the dust math, search classification, hashing, Stellar address and TOID helpers, the SEP
   adapter, the ledger finder and the LayerZero and CCTP normalizers. `pnpm test`.
 - Live tests against the public APIs, run on request with `pnpm test:live`.
@@ -27,6 +33,10 @@ All notable changes to Tideline are recorded here. The format follows
 
 ### Fixed
 
+- CCTP transfers into Stellar showed no recipient, because Circle leaves `mintRecipient` empty for Stellar. They now
+  show the final recipient the CctpForwarder carries in hook data.
+- Stellar event scans no longer fail when the oldest ledger RPC reports has just been pruned, and a scan that fails
+  part way keeps what it read and says how far it got.
 - An anchor whose SEP server was listed but did not answer was shown as "not offered". It is now shown as
   **unreachable**, separate from a service the anchor does not list.
 - The server no longer fetches non-HTTPS, IP literal, localhost or internal addresses named in an anchor's

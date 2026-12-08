@@ -151,3 +151,28 @@ describe("normalizeIrisMessage", () => {
     expect(asString.meta.find((r) => r.label === "Requested finality")?.value).toBe("Standard (finalized)");
   });
 });
+
+describe("normalizeIrisMessage recipient on Stellar", () => {
+  const G = "GAMNA2Q6NTZSUBLMEXLTIXYORE7OXJJBMEGIX7T2OXDAKIA7CCKN4RJV";
+  // Forwarder hook data: a 32 byte length (56), then the address as text.
+  const hookData = "0x" + "38".padStart(64, "0") + Buffer.from(G, "ascii").toString("hex");
+  const withHook = (destinationDomain: string) =>
+    iris({
+      decodedMessage: {
+        ...iris().decodedMessage,
+        destinationDomain,
+        decodedMessageBody: { amount: "2500000", hookData },
+      },
+    });
+
+  it("uses the forwarder's final recipient, since Iris leaves mintRecipient empty for Stellar", () => {
+    const t = normalizeIrisMessage(withHook(String(STELLAR_CCTP_DOMAIN)), 0, "0xtx", 0, { facts: facts(NOW), mint: null }, NOW);
+    expect(t.receiver).toBe(G);
+  });
+
+  it("leaves other destinations alone", () => {
+    const t = normalizeIrisMessage(withHook("6"), 27, "0xtx", 0, { facts: facts(NOW), mint: null }, NOW);
+    expect(t.receiver).toBe("");
+  });
+});
+
