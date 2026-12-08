@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  collectEvents,
   cursorLedger,
   eventName,
   OLDEST_LEDGER_MARGIN,
@@ -7,10 +8,10 @@ import {
   scanEvents,
   valueCarries,
   type EventsPage,
-  type PageQuery,
   type RpcEvent,
 } from "@/lib/soroban-events";
 import fixture from "./fixtures/stellar-transmitter-events.json";
+import { fakeRpc } from "./helpers/fake-rpc";
 
 // Real events from the Stellar CCTP MessageTransmitter, recorded from mainnet RPC getEvents.
 const received = fixture.message_received as RpcEvent;
@@ -69,21 +70,6 @@ describe("cursorLedger", () => {
   });
 });
 
-/** A fake RPC: events spread over ledgers, served `span` ledgers per page like the real node. */
-function fakeRpc(events: RpcEvent[], latestLedger: number, span: number) {
-  const queries: PageQuery[] = [];
-  const fetchPage = async (q: PageQuery): Promise<EventsPage> => {
-    queries.push(q);
-    const from = "startLedger" in q ? q.startLedger : cursorLedger(q.cursor)! + 1;
-    const to = Math.min(latestLedger, from + span - 1);
-    const page = events.filter((e) => e.ledger >= from && e.ledger <= to);
-    // Like RPC, the cursor marks the end of the scanned range.
-    const cursor = `${(BigInt(to) << BigInt(32)).toString().padStart(19, "0")}-4294967295`;
-    return { events: page, cursor, latestLedger };
-  };
-  return { fetchPage, queries };
-}
-
 const at = (ledger: number, value = received.value): RpcEvent => ({ ...received, ledger, id: `${ledger}`, value });
 const opts = { maxPages: 10, deadline: Number.MAX_SAFE_INTEGER };
 
@@ -129,5 +115,22 @@ describe("scanEvents", () => {
     const stuck = async (): Promise<EventsPage> => ({ events: [], cursor: "0004294967296000-1", latestLedger: 9000 });
     const res = await scanEvents(() => false, 1000, stuck, opts);
     expect(res.kind).toBe("stopped");
+  });
+});
+
+describe("collectEvents", () => {
+  it("reads every event up to the newest ledger, oldest first", async () => {
+    const rpc = fakeRpc([at(1005), at(1150), at(1290)], 1300, 100);
+    const res = await collectEvents(1000, rpc.fetchPage, opts);
+    expect(res.kind).toBe("exhausted");
+    expect(res.reachedLedger).toBe(1300);
+    expect(res.events.map((e) => e.ledger)).toEqual([1005, 1150, 1290]);
+  });
+
+  it("keeps what it read and says where it stopped when the budget runs out", async () => {
+    const rpc = fakeRpc([at(1005), at(1150), at(1290)], 5000, 100);
+    const res = await collectEvents(1000, rpc.fetchPage, { ...opts, maxPages: 2 });
+    expect(res).toMatchObject({ kind: "stopped", reachedLedger: 1199 });
+    expect(res.events.map((e) => e.ledger)).toEqual([1005, 1150]);
   });
 });

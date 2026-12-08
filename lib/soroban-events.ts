@@ -64,18 +64,24 @@ export function cursorLedger(cursor: string): number | null {
   return toid === null ? null : ledgerFromToid(toid);
 }
 
-export async function scanEvents(
-  match: (ev: RpcEvent) => boolean,
+type ScanOpts = { maxPages: number; deadline: number; now?: () => number };
+
+/**
+ * Follow getEvents pages from startLedger. `visit` sees each page's events and may return one to stop early.
+ * Ends when it stops early, reaches the newest ledger, or runs out of pages or time.
+ */
+async function walkEvents(
   startLedger: number,
   fetchPage: PageFetcher,
-  opts: { maxPages: number; deadline: number; now?: () => number }
+  opts: ScanOpts,
+  visit: (events: RpcEvent[]) => RpcEvent | undefined
 ): Promise<ScanResult> {
   const now = opts.now ?? Date.now;
   let query: PageQuery = { startLedger };
   let reached = startLedger - 1;
   for (let page = 0; page < opts.maxPages && now() < opts.deadline; page++) {
     const res = await fetchPage(query);
-    const hit = res.events.find(match);
+    const hit = visit(res.events);
     if (hit) return { kind: "found", event: hit };
     for (const ev of res.events) reached = Math.max(reached, ev.ledger);
     const at = cursorLedger(res.cursor);
@@ -86,6 +92,38 @@ export async function scanEvents(
     query = { cursor: res.cursor };
   }
   return { kind: "stopped", reachedLedger: reached };
+}
+
+/** Find the first event, from startLedger on, that matches. */
+export function scanEvents(
+  match: (ev: RpcEvent) => boolean,
+  startLedger: number,
+  fetchPage: PageFetcher,
+  opts: ScanOpts
+): Promise<ScanResult> {
+  return walkEvents(startLedger, fetchPage, opts, (events) => events.find(match));
+}
+
+export type CollectResult = {
+  events: RpcEvent[];
+  /** exhausted: every ledger up to the newest was read. stopped: the budget ran out at reachedLedger. */
+  kind: "exhausted" | "stopped";
+  reachedLedger: number;
+};
+
+/** Read every event from startLedger on, oldest first, within the page and time budget. */
+export async function collectEvents(
+  startLedger: number,
+  fetchPage: PageFetcher,
+  opts: ScanOpts
+): Promise<CollectResult> {
+  const events: RpcEvent[] = [];
+  const res = await walkEvents(startLedger, fetchPage, opts, (page) => {
+    events.push(...page);
+    return undefined;
+  });
+  if (res.kind === "found") throw new Error("collectEvents: walk cannot end on a match");
+  return { events, kind: res.kind, reachedLedger: res.reachedLedger };
 }
 
 /** True when the event's value XDR contains the given hex bytes. */
