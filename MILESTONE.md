@@ -32,15 +32,16 @@ cross-chain activity: CCTP is several hundred transfers a day, LayerZero a handf
 1. Merge the CCTP feed into `/api/transfers` and the "All transfers" page, so the protocol filter there shows CCTP.
 2. Include CCTP in the overview counts, the daily chart and the routes heatmap. The scan already has every event in
    the window, so counts need no Circle calls.
-3. Make a page of burns out of Stellar faster. Each row is one Iris lookup plus a mint check on the destination, about
-   30 seconds for a cold page of 25. Iris now returns `destinationMintTxHash`, which could replace most on-chain checks.
+3. Make a page of burns out of Stellar cheaper. Each row is one Iris lookup plus a mint check on the destination; on
+   the live site a cold page of 25 took 3 to 9 seconds (measured 2026-12-08). Iris now returns `destinationMintTxHash`,
+   which could replace most on-chain checks and cut the calls per row.
 4. A second RPC for chains with only one configured in `lib/adapters/destination.ts` (Base, for example), so a slow
    provider does not leave transfers at **Attested**.
 
 **Done when**
 
 - The "All transfers" page and the overview include CCTP, and a CCTP outage still lets the LayerZero data load.
-- A cold page of burns out of Stellar loads in under 10 seconds.
+- A cold page of burns out of Stellar needs at most one upstream call per row.
 - Unit tests cover the change with fixtures, and a live test covers the real source.
 
 **Out of scope.** Storing history in a database. Tideline stays stateless, so the feed reaches back as far as public
