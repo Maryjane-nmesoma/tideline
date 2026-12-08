@@ -26,7 +26,7 @@ const DIRECTIONS: Direction[] = ["all", "inbound", "outbound"];
 const PROTOCOL_LABEL: Record<string, string> = { all: "All", layerzero: "LayerZero", cctp: "Circle CCTP" };
 const DIRECTION_LABEL: Record<string, string> = { all: "All", inbound: "Into Stellar", outbound: "Out of Stellar" };
 
-function Chips<T extends string>({
+export function Chips<T extends string>({
   label,
   options,
   value,

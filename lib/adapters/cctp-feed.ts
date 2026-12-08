@@ -15,7 +15,8 @@ import type { IrisMessage } from "@/lib/upstream";
      requested page are looked up, a few at a time, and the results are cached. */
 
 export const FEED_MAX_HOURS = 24 * 7;
-const RESOLVE_CONCURRENCY = 4;
+/** Each burn costs about one Iris call; Circle blocks clients above 35 requests a second. */
+const RESOLVE_CONCURRENCY = 6;
 /** A finished transfer does not change; an open one is looked up again after this. */
 const OPEN_ROW_TTL_MS = 30_000;
 const DONE_ROW_TTL_MS = 30 * 60_000;
@@ -28,6 +29,7 @@ export type CctpFeedQuery = {
   direction: FeedDirection;
   /** CCTP domain of the other chain, or null for all */
   chain: number | null;
+  /** Rows per page, at most 50. 0 returns only the window summary. */
   limit: number;
   /** The last event id of the previous page */
   nextToken?: string;
@@ -133,7 +135,8 @@ export function createCctpFeed(deps: Deps = { scan: scanCctp, lookup: fetchCctpB
 
   async function page(q: CctpFeedQuery): Promise<CctpFeedPage> {
     const hours = Math.min(FEED_MAX_HOURS, Math.max(1, q.hours));
-    const limit = Math.min(50, Math.max(1, q.limit));
+    // limit 0 returns only the window summary, with no Circle calls.
+    const limit = Math.min(50, Math.max(0, q.limit));
     const scan = await deps.scan(hours);
 
     const chains = new Map<number, number>();
@@ -171,7 +174,7 @@ export function createCctpFeed(deps: Deps = { scan: scanCctp, lookup: fetchCctpB
     const inbound = scan.events.filter((e) => e.kind === "received").length;
     return {
       transfers: out.filter((t): t is Transfer => t !== null),
-      nextToken: matches.length > limit ? slice[slice.length - 1].id : null,
+      nextToken: limit > 0 && matches.length > limit ? slice[slice.length - 1].id : null,
       unresolved,
       window: {
         fromTs: scan.fromTs,

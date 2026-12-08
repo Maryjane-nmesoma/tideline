@@ -67,6 +67,16 @@ export function useCctpFeed({ hours, direction, chain }: CctpFeedFilters, limit 
   });
 }
 
+/** Totals and chains for a CCTP feed window, without any transfers. Cheap: no Circle calls. */
+export function useCctpWindow(hours: number) {
+  return useQuery({
+    queryKey: ["cctp-window", hours],
+    queryFn: async () => (await getJson<CctpFeedPage>(`/api/cctp/feed?hours=${hours}&limit=0`)).window,
+    staleTime: 20_000,
+    refetchInterval: 60_000,
+  });
+}
+
 export function useTransfer(id: string) {
   return useQuery({
     queryKey: ["transfer", "v2", id],

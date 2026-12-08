@@ -1,5 +1,5 @@
 import { decodeCctpEvent, type CctpEvent } from "@/lib/cctp-events";
-import { collectEvents, connectRpc, type PageFetcher, type RpcWindow } from "@/lib/soroban-events";
+import { collectEvents, connectRpc, SOROBAN_RPCS, type PageFetcher, type RpcWindow } from "@/lib/soroban-events";
 
 /* Every CCTP message that touches Stellar, read from the Stellar MessageTransmitter's events.
 
@@ -31,15 +31,35 @@ export type CctpScan = {
 };
 
 type Connection = { window: RpcWindow; fetchPage: (contractIds: string[]) => PageFetcher };
-type Deps = { connect: () => Promise<Connection>; now: () => number };
+/** connect(n) skips the first n providers, so a failed scan can move on to the next one. */
+type Deps = { connect: (skip: number) => Promise<Connection>; now: () => number; providers: number };
 type State = { fromLedger: number; reachedLedger: number; events: CctpEvent[]; checkedAt: number; window: RpcWindow };
 
-export function createCctpScanner(deps: Deps = { connect: () => connectRpc(), now: Date.now }) {
+const defaultDeps: Deps = {
+  connect: (skip) => connectRpc(SOROBAN_RPCS.slice(skip)),
+  now: Date.now,
+  providers: SOROBAN_RPCS.length,
+};
+
+export function createCctpScanner(deps: Deps = defaultDeps) {
   let state: State | null = null;
   let inflight: Promise<State> | null = null;
 
+  /** Scan with the first provider that answers; a provider whose first page fails is skipped. */
   async function refresh(wantFromLedger: (w: RpcWindow) => number): Promise<State> {
-    const { window: w, fetchPage } = await deps.connect();
+    let lastError: unknown;
+    for (let skip = 0; skip < deps.providers; skip++) {
+      try {
+        return await refreshWith(await deps.connect(skip), wantFromLedger);
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error("No Stellar RPC could be scanned");
+  }
+
+  async function refreshWith(conn: Connection, wantFromLedger: (w: RpcWindow) => number): Promise<State> {
+    const { window: w, fetchPage } = conn;
     const wantFrom = Math.max(w.oldestLedger, wantFromLedger(w));
     // Extend the cached scan forward when it already covers the start of the window; otherwise read it all.
     const reuse = state && state.fromLedger <= wantFrom && state.reachedLedger >= w.oldestLedger;

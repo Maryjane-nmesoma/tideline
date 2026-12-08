@@ -19,13 +19,14 @@ function eventAt(ledger: number, kind: "sent" | "received"): RpcEvent {
   };
 }
 
-function world(events: RpcEvent[], opts: { oldest?: number; span?: number } = {}) {
+function world(events: RpcEvent[], opts: { oldest?: number; span?: number; failing?: number } = {}) {
   let latest = L0 + 200;
   let clock = tsOf(latest) * 1000;
   let pages = 0;
   let connects = 0;
-  const connect = async () => {
+  const connect = async (skip: number) => {
     connects++;
+    const broken = skip < (opts.failing ?? 0);
     const window: RpcWindow = {
       oldestLedger: opts.oldest ?? L0,
       latestLedger: latest,
@@ -37,12 +38,13 @@ function world(events: RpcEvent[], opts: { oldest?: number; span?: number } = {}
       window,
       fetchPage: () => async (q: Parameters<typeof rpc.fetchPage>[0]) => {
         pages++;
+        if (broken) throw new Error("timeout");
         return rpc.fetchPage(q);
       },
     };
   };
   return {
-    scanner: createCctpScanner({ connect, now: () => clock }),
+    scanner: createCctpScanner({ connect, now: () => clock, providers: 3 }),
     advance(ledgers: number) {
       latest += ledgers;
       clock = tsOf(latest) * 1000;
@@ -106,4 +108,17 @@ describe("createCctpScanner", () => {
     expect(res.complete).toBe(false);
     expect(res.reachedLedger).toBeLessThan(res.latestLedger);
   });
+
+  it("moves on to the next RPC provider when one fails its first page", async () => {
+    const w = world([eventAt(1150, "sent")], { failing: 2 });
+    const res = await w.scanner.scan(minutes(10));
+    expect(res.events).toHaveLength(1);
+    expect(w.stats().connects).toBe(3);
+  });
+
+  it("fails when every provider fails", async () => {
+    const w = world([eventAt(1150, "sent")], { failing: 3 });
+    await expect(w.scanner.scan(minutes(10))).rejects.toThrow("timeout");
+  });
 });
+

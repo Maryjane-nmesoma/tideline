@@ -9,7 +9,7 @@ issue (or comment on the existing one) so two people do not build the same thing
 
 | # | Milestone | Size | Good first issue? |
 |---|---|---|---|
-| M1 | [Browsable CCTP feed](#m1-browsable-cctp-feed) | Large | No. Split it into the parts below |
+| M1 | [Browsable CCTP feed](#m1-browsable-cctp-feed) | Medium (partly shipped) | Items 3 and 4, yes |
 | M2 | [Mint checks for Sui, Aptos, Starknet and Noble](#m2-mint-checks-for-sui-aptos-starknet-and-noble) | Small per chain | Yes, one chain per pull request |
 | M3 | [Allbridge Core](#m3-allbridge-core) | Medium | Partly |
 
@@ -20,40 +20,31 @@ reached is reported as unreachable rather than guessed.**
 
 ## M1. Browsable CCTP feed
 
-**Problem.** Circle publishes no list of transfers, only lookups by burn transaction. So `/transfers/cctp` can show a
-CCTP transfer only after someone pastes its burn hash, while LayerZero has a full browsable feed. The overview and the
-"all transfers" page therefore undercount Stellar's real cross-chain activity.
+**Status: partly shipped.** `/transfers/cctp` now has a feed of every CCTP transfer into or out of Stellar from the
+last 1 hour to 7 days, with direction, chain and status filters (`GET /api/cctp/feed`). How it works and what was
+measured is in [`docs/DATA-SOURCES.md`](docs/DATA-SOURCES.md#the-cctp-feed). What is left is below.
 
-**Goal.** A feed of recent CCTP transfers that touch Stellar, in both directions, sitting next to the LayerZero feed
-and using the same `Transfer` shape and status logic.
+**Problem.** The overview and the "All transfers" page still read only LayerZero, so they undercount Stellar's real
+cross-chain activity: CCTP is several hundred transfers a day, LayerZero a handful.
 
-**Where the data can come from.** These are starting points, not decisions. The first task is to confirm each one
-works and write the result down in `docs/DATA-SOURCES.md`.
+**Left to build** (open one issue per line):
 
-| Direction | Source | What to confirm |
-|---|---|---|
-| Into Stellar | `message_received` events on the Stellar MessageTransmitter, read from Stellar Expert (the mint check in `lib/adapters/destination.ts` already pages through these) | The event body is the CCTP message, so it carries the source domain and nonce. Check whether Iris can look a message up from those without the source transaction hash. If it cannot, the source hash has to come from the source chain |
-| Out of Stellar | `deposit_for_burn` events on the Stellar TokenMessenger | The contract id and event shape. The burn transaction hash is then enough for the existing Iris lookup |
-| Into Stellar, from EVM | `DepositForBurn` logs on each EVM TokenMessenger where the destination domain is Stellar's | Public RPCs limit `eth_getLogs` ranges and are rate limited. Measure before committing to this |
-
-**Suggested split** (open one issue per line):
-
-1. Research note: which sources work, with example requests and responses, added to `docs/DATA-SOURCES.md`.
-2. Outbound feed from Stellar burns.
-3. Inbound feed from Stellar mints, resolving each to its burn through Iris.
-4. Merge into `/api/transfers` and the transfers pages, with a protocol filter and pagination.
-5. Include CCTP in the overview counts, the daily chart and the routes heatmap.
+1. Merge the CCTP feed into `/api/transfers` and the "All transfers" page, so the protocol filter there shows CCTP.
+2. Include CCTP in the overview counts, the daily chart and the routes heatmap. The scan already has every event in
+   the window, so counts need no Circle calls.
+3. Make a page of burns out of Stellar faster. Each row is one Iris lookup plus a mint check on the destination, about
+   30 seconds for a cold page of 25. Iris now returns `destinationMintTxHash`, which could replace most on-chain checks.
+4. A second RPC for chains with only one configured in `lib/adapters/destination.ts` (Base, for example), so a slow
+   provider does not leave transfers at **Attested**.
 
 **Done when**
 
-- The feed lists real CCTP transfers from the last 7 days, newest first, for both directions.
-- Every row uses the existing normalizer, so statuses match what the detail page shows.
-- A source outage degrades to a visible "CCTP feed unavailable" state and the LayerZero feed still loads.
-- Responses are cached so opening the page does not fan out dozens of upstream calls.
-- Unit tests cover the new normalization with fixtures, and a live test (`tests/live`) covers the real source.
-- The "no public feed" entry is removed from the README's known limits.
+- The "All transfers" page and the overview include CCTP, and a CCTP outage still lets the LayerZero data load.
+- A cold page of burns out of Stellar loads in under 10 seconds.
+- Unit tests cover the change with fixtures, and a live test covers the real source.
 
-**Out of scope.** Storing history in a database. Tideline stays stateless.
+**Out of scope.** Storing history in a database. Tideline stays stateless, so the feed reaches back as far as public
+Stellar RPC keeps events (about 7 days).
 
 ---
 

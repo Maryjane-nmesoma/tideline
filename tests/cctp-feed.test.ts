@@ -137,4 +137,14 @@ describe("createCctpFeed", () => {
     await f.feed.page(q);
     expect(f.calls.sort()).toEqual([`cctp:27:${"f".repeat(64)}:0`, `cctp:27:${"f".repeat(64)}:1`]);
   });
+
+  it("returns only the window summary for limit 0, without asking Circle", async () => {
+    const f = feed(events([[30, "sent"], [20, "received"]]), async (id) => resolved(id));
+    const page = await f.feed.page({ ...q, limit: 0 });
+    expect(page.transfers).toHaveLength(0);
+    expect(page.nextToken).toBeNull();
+    expect(page.window.total).toBe(2);
+    expect(f.calls).toHaveLength(0);
+  });
 });
+
