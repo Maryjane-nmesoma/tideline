@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   cursorLedger,
   eventName,
+  OLDEST_LEDGER_MARGIN,
+  usableWindow,
   scanEvents,
   valueCarries,
   type EventsPage,
@@ -32,6 +34,26 @@ describe("valueCarries", () => {
     const hex = Buffer.from(received.value, "base64").toString("hex");
     expect(valueCarries(received, hex.slice(120, 280))).toBe(true);
     expect(valueCarries(received, "de".repeat(80))).toBe(false);
+  });
+});
+
+describe("usableWindow", () => {
+  it("starts past the oldest ledger getHealth reports, which getEvents already refuses", () => {
+    const w = usableWindow({
+      oldestLedger: 65_772_940,
+      latestLedger: 65_893_899,
+      oldestLedgerCloseTime: "1796144650",
+      latestLedgerCloseTime: "1796754581",
+    });
+    expect(w.oldestLedger).toBe(65_772_940 + OLDEST_LEDGER_MARGIN);
+    expect(w.latestLedger).toBe(65_893_899);
+    expect(w.oldestTs).toBeGreaterThan(1796144650);
+    expect(w.latestTs).toBe(1796754581);
+  });
+
+  it("never starts past the newest ledger", () => {
+    const w = usableWindow({ oldestLedger: 100, latestLedger: 105 });
+    expect(w.oldestLedger).toBe(105);
   });
 });
 

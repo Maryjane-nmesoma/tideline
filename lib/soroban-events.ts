@@ -15,6 +15,15 @@ export const SOROBAN_RPCS = [
 
 const TIMEOUT = 10_000;
 
+/**
+ * getHealth reports an oldestLedger that getEvents already refuses ("startLedger must be within the ledger range"),
+ * because the node prunes as it goes. Starting this many ledgers (about two minutes) later keeps the first page
+ * inside the range.
+ */
+export const OLDEST_LEDGER_MARGIN = 20;
+/** Seconds per ledger used only to shift oldestTs by the margin above. */
+const APPROX_LEDGER_SECONDS = 6;
+
 export type RpcEvent = {
   id: string;
   ledger: number;
@@ -108,6 +117,20 @@ async function call<T>(url: string, method: string, params?: Record<string, unkn
   return json.result as T;
 }
 
+/** The ledger range a scan can safely start in, from a getHealth result. */
+export function usableWindow(h: {
+  oldestLedger: number;
+  latestLedger: number;
+  oldestLedgerCloseTime?: string;
+  latestLedgerCloseTime?: string;
+}): RpcWindow {
+  const latestTs = Number(h.latestLedgerCloseTime ?? 0);
+  const oldestLedger = Math.min(h.latestLedger, h.oldestLedger + OLDEST_LEDGER_MARGIN);
+  const shifted = Number(h.oldestLedgerCloseTime ?? 0) + (oldestLedger - h.oldestLedger) * APPROX_LEDGER_SECONDS;
+  const oldestTs = Math.min(latestTs, shifted);
+  return { oldestLedger, latestLedger: h.latestLedger, oldestTs, latestTs };
+}
+
 /**
  * One RPC for a whole scan, chosen by asking each in turn for its health. Pages must come from the same RPC
  * because cursors are only meaningful to the node that issued them.
@@ -126,12 +149,7 @@ export async function connectRpc(
         latestLedgerCloseTime?: string;
       }>(url, "getHealth");
       if (h.status !== "healthy") throw new Error(`${new URL(url).host} is ${h.status}`);
-      const window: RpcWindow = {
-        oldestLedger: h.oldestLedger,
-        latestLedger: h.latestLedger,
-        oldestTs: Number(h.oldestLedgerCloseTime ?? 0),
-        latestTs: Number(h.latestLedgerCloseTime ?? 0),
-      };
+      const window = usableWindow(h);
       const fetchPage = (contractIds: string[]): PageFetcher => (q) =>
         call<EventsPage>(url, "getEvents", {
           ...("startLedger" in q ? { startLedger: q.startLedger } : {}),
