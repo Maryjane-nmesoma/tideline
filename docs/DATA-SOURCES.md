@@ -92,6 +92,35 @@ Circle returns as `decodedMessage.messageBody`. There is no nonce to look up, so
 
 If the burn time is not known, the check scans the whole RPC window, which can only confirm recent mints.
 
+## The CCTP feed
+
+Circle publishes no list of transfers, but every CCTP message that touches Stellar passes through the Stellar
+MessageTransmitter, and it emits one event per message in each direction. One `getEvents` scan of that contract
+therefore lists both (`lib/cctp-events.ts`, `lib/cctp-scan.ts`).
+
+| Event | Direction | Topics | Value |
+|---|---|---|---|
+| `message_sent` | out of Stellar (a burn) | `[name]` | `{ message: bytes }`, the full CCTP V2 message |
+| `message_received` | into Stellar (a mint) | `[name, caller, nonce: bytes32, finality_threshold_executed: u32]` | `{ message_body: bytes, sender: bytes32, source_domain: u32 }` |
+
+- The message is Circle's MessageV2: version, source domain, destination domain, nonce (bytes32), sender, recipient,
+  destination caller, min finality, executed finality, then the body at byte 148. The body is BurnMessageV2: version,
+  burn token, mint recipient, amount, message sender, max fee, fee executed, expiration block, then hook data at byte 228.
+- On `message_sent` the nonce is still zero: Circle assigns V2 nonces when it attests. The Stellar transaction hash is
+  the burn, so Iris `GET /v2/messages/27?transactionHash=` resolves it.
+- On `message_received` the nonce is real. Iris `GET /v2/messages/{source domain}?nonce=0x...` resolves it and returns
+  `destinationMintTxHash` (the Stellar mint), but **not the source transaction hash**. The feed shows these transfers
+  without a source hash rather than guessing one.
+- Mints through the CctpForwarder carry the final recipient in hook data: a 32 byte length (56), then the `G...` or
+  `C...` address as text.
+- Volume, measured on 2026-12-08 over the full RPC window (about 7 days): 5,487 events, 1,096 `message_sent` and 4,391
+  `message_received`. That is far too many to resolve each through Iris, which blocks a client for 5 minutes above
+  35 requests a second, so only the rows on screen are resolved.
+- Reading the whole 7 day window takes about 17 seconds from `mainnet.sorobanrpc.com`. The scan is kept in memory and
+  later requests read only the ledgers that closed since.
+- `getHealth` reports an `oldestLedger` that `getEvents` already refuses ("startLedger must be within the ledger
+  range"). Scans start 20 ledgers later (`OLDEST_LEDGER_MARGIN`).
+
 ## SEP-1, SEP-6, SEP-24, SEP-31
 
 Each institution's `stellar.toml` is read at `https://{home_domain}/.well-known/stellar.toml`, then `/info` is called
