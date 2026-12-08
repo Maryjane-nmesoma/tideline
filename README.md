@@ -112,7 +112,7 @@ Circle's API only says a burn was **attested**. It never says the mint happened.
 |---|---|
 | 17 EVM chains | Reads `usedNonces` on the destination MessageTransmitter (V2, and V1 on the original six chains) |
 | Solana | Looks for the program's used-nonce account and reads its first signature as the mint transaction |
-| Stellar | Finds the ledger of the burn from its timestamp, then reads the Stellar MessageTransmitter's `message_received` events forward from there and matches the burn message. Works for transfers of any age. Reaching the newest event without a match proves the mint has not happened |
+| Stellar | Finds the ledger of the burn from its timestamp, then reads the Stellar MessageTransmitter's `message_received` events forward from there through public Stellar RPC and matches the burn message. Reaching the newest ledger without a match proves the mint has not happened. RPC keeps about 7 days of events, so a burn older than that shows as unconfirmed unless its mint falls inside the window |
 | Sui, Aptos, Starknet, Noble | Not checkable here, so the transfer shows as **Attested** |
 
 ### Dust
@@ -147,6 +147,8 @@ public/logo.svg
 
 - **CCTP has no public feed.** Circle publishes no list of transfers, so CCTP transfers appear only when you search
   a burn transaction. The LayerZero feed is the only browsable one. Planned: [M1](MILESTONE.md#m1-browsable-cctp-feed).
+- **Stellar mint checks reach back about 7 days.** Public Stellar RPC keeps about 7 days of events. An older inbound
+  transfer whose mint is not in that window shows as unconfirmed rather than pending.
 - **Mint checks do not cover Sui, Aptos, Starknet or Noble.** Transfers to those chains stop at Attested. Planned:
   [M2](MILESTONE.md#m2-mint-checks-for-sui-aptos-starknet-and-noble).
 - **Allbridge Core is not integrated.** It has no public hosted API, only a self-hosted REST service. The overview

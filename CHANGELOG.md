@@ -16,11 +16,12 @@ All notable changes to Tideline are recorded here. The format follows
 
 ### Changed
 
-- Stellar CCTP mint checks now find the burn's ledger from its timestamp and read the MessageTransmitter events
-  forward from there, instead of searching only the newest 1,000 events. Inbound transfers of any age resolve to
-  **Completed**, and reaching the newest event without a match now proves the mint has not happened.
-- The mint transaction hash is looked up through Horizon, which has full history, with Soroban RPC as a fallback.
-  Before, it was only found for mints from roughly the last 7 days.
+- Stellar CCTP mint checks now find the burn's ledger from its timestamp and read the MessageTransmitter's
+  `message_received` events forward from there through public Stellar RPC (`getEvents`), instead of searching only the
+  newest 1,000 events. The mint transaction hash comes straight from the matching event. The scan follows the RPC
+  cursor across pages, fails over between three public RPC providers, and tells apart a full search with no match
+  (**pending**) from one that stopped early (**unknown**). RPC keeps about 7 days of events, so a burn older than that
+  window is reported as unconfirmed unless its mint is found inside it.
 - SEP lookups wait up to 12 seconds per request instead of 6.
 - Removed every `any` from the adapters.
 

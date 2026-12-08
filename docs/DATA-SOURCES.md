@@ -70,7 +70,8 @@ A zero nonce reads as used on the V2 transmitter, so reachability probes must us
 - `GET /contract/{id}/events` returns Soroban events, 200 per page. Event ids are `<TOID>-<event index>`, so the ledger
   is `TOID >> 32`. `order=asc|desc` and `cursor=<TOID>-<index>` are supported, and `_links.next` follows the order. A
   TOID built from a ledger (`ledger << 32`) is a valid starting cursor, which is how the mint check starts reading at
-  the burn instead of at the newest event. The contract's history begins in April 2026.
+  the burn instead of at the newest event. The contract's history begins in April 2026. The mint check no longer uses
+  this endpoint; it reads the same events from Stellar RPC (see below).
 
 ## Finding a Stellar mint
 
@@ -81,14 +82,15 @@ Circle returns as `decodedMessage.messageBody`. There is no nonce to look up, so
 2. Turn it into a ledger. Ledgers close about every 5.5 seconds, but not exactly, so a straight division drifts by hours
    over a month. `lib/stellar-time.ts` does a secant search using Horizon `GET /ledgers/{seq}` (closed ledgers are
    immutable, so they are cached for a day) and usually needs two or three lookups.
-3. Read the contract's events from that ledger forward (`order=asc&cursor=<ledger << 32>-0000`) and look for the message
-   body. A match is `minted`. Reaching the newest event (a short page) without a match proves the mint has not happened,
-   so the result is `pending`. Running out of time or pages first is `unknown`, with a note saying how far it got.
-4. Resolve the mint transaction. The event TOID with its low 12 bits cleared is the transaction's TOID, and Horizon uses it
-   as the paging token: `GET /transactions?cursor=<txTOID - 1>&limit=1&order=asc` returns exactly that transaction. This
-   works for any age. Soroban RPC `getEvents` (about 7 days of retention) is only the fallback.
+3. Read the contract's events from that ledger forward with Stellar RPC `getEvents` (`lib/soroban-events.ts`) and look for
+   the message body. Each call scans a bounded ledger range and returns a cursor (`<TOID>-<index>`, ledger is `TOID >> 32`)
+   marking the end of that range, so the scan follows the cursor page by page. A match is `minted`, and the event carries
+   the mint transaction hash. Reaching the newest ledger without a match proves the mint has not happened, so the result
+   is `pending`. Running out of time or pages first is `unknown`, with a note saying how far it got.
+4. Public RPC keeps about 7 days of ledgers. A burn older than the window starts the scan at the oldest ledger kept: a
+   match is still `minted`, but a miss proves nothing, so it is `unknown`.
 
-If the burn time is not known, the check falls back to scanning the newest 1,000 events, which can only confirm recent mints.
+If the burn time is not known, the check scans the whole RPC window, which can only confirm recent mints.
 
 ## SEP-1, SEP-6, SEP-24, SEP-31
 
@@ -105,9 +107,9 @@ see `SECURITY.md`.
 ## Stellar Horizon and Soroban RPC
 
 - Horizon `https://horizon.stellar.org`: transaction facts for Stellar burns (time, ledger, fee, source account),
-  account existence checks, ledger close times (to turn a burn timestamp into a ledger) and the transaction behind a mint
-  event, looked up by TOID. Full history.
-- Soroban RPC `https://mainnet.sorobanrpc.com`: `getEvents`, kept as a fallback to find the transaction hash of a mint.
+  account existence checks and ledger close times (to turn a burn timestamp into a ledger). Full history.
+- Stellar RPC `getHealth` and `getEvents`: the MessageTransmitter events behind the Stellar mint check. Tried in order:
+  `https://mainnet.sorobanrpc.com`, `https://soroban-rpc.mainnet.stellar.gateway.fm`, `https://rpc.lightsail.network`.
   Retention is about 7 days.
 
 ## DefiLlama
